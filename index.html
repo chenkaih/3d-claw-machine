@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Claw Machine Simulator</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07050f;
+    font-family: "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    color: #f3f0ff;
+  }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  .glass {
+    background: rgba(20, 18, 36, 0.58);
+    border: 1px solid rgba(0, 245, 255, 0.35);
+    border-radius: 16px;
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    box-shadow:
+      0 0 18px rgba(255, 0, 127, 0.25),
+      0 8px 32px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  #panel {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    width: 280px;
+    padding: 16px 18px 14px;
+    z-index: 10;
+    user-select: none;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+  #panel h1 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #ff007f, #ff6ec7, #00f5ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 6px rgba(255, 0, 127, 0.6));
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .stat {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 0, 127, 0.25);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .stat .label { font-size: 11px; opacity: 0.7; }
+  .stat .value { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  #scoreVal { color: #ffe14d; text-shadow: 0 0 10px rgba(255, 225, 77, 0.7); }
+  #statusVal { font-size: 14px; color: #00f5ff; padding-top: 5px; text-shadow: 0 0 8px rgba(0, 245, 255, 0.6); }
+
+  .ctrl { margin-bottom: 11px; }
+  .ctrl .row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+    opacity: 0.92;
+  }
+  .ctrl .row span:last-child { color: #ff6ec7; font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #ff007f;
+    cursor: pointer;
+  }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: 1px solid rgba(0, 245, 255, 0.4);
+    color: #fff;
+    border-radius: 10px;
+    transition: transform 0.1s, background 0.2s, box-shadow 0.2s;
+  }
+  button:active { transform: scale(0.96); }
+  #resetBtn {
+    width: 100%;
+    padding: 9px 0;
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 600;
+    background: linear-gradient(135deg, rgba(255, 0, 127, 0.6), rgba(0, 245, 255, 0.35));
+  }
+  #resetBtn:hover { box-shadow: 0 0 18px rgba(255, 0, 127, 0.7); }
+  .hint {
+    margin-top: 12px;
+    font-size: 11px;
+    line-height: 1.7;
+    opacity: 0.8;
+    border-top: 1px solid rgba(0, 245, 255, 0.2);
+    padding-top: 9px;
+  }
+  .hint kbd {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: rgba(0, 245, 255, 0.15);
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    font-family: inherit;
+    font-size: 10px;
+  }
+
+  #views {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    z-index: 10;
+  }
+  #views button {
+    padding: 8px 14px;
+    font-size: 13px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  #views button.active {
+    background: rgba(255, 0, 127, 0.35);
+    border-color: #ff007f;
+    box-shadow: 0 0 14px rgba(255, 0, 127, 0.6);
+  }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, -50%) scale(0.5);
+    font-size: 46px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 20;
+    white-space: nowrap;
+    color: #fff;
+    text-shadow: 0 0 12px #ff007f, 0 0 28px #ff007f, 0 0 48px #00f5ff;
+  }
+  #toast.show { animation: toastPop 1.6s ease-out forwards; }
+  #toast.sad { text-shadow: 0 0 12px #3d7bff, 0 0 28px #3d7bff; font-size: 34px; }
+  @keyframes toastPop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+    15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+    30% { transform: translate(-50%, -50%) scale(1); }
+    75% { opacity: 1; transform: translate(-50%, -60%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -90%) scale(0.9); }
+  }
+
+  #loading {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    letter-spacing: 3px;
+    z-index: 30;
+    background: #07050f;
+    color: #00f5ff;
+    text-shadow: 0 0 10px #00f5ff;
+    transition: opacity 0.5s;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="loading">LOADING…</div>
+
+<div id="panel" class="glass">
+  <h1>★ LUCKY CLAW ★</h1>
+  <div class="stats">
+    <div class="stat">
+      <div class="label">已夾到數量 Score</div>
+      <div class="value" id="scoreVal">0</div>
+    </div>
+    <div class="stat">
+      <div class="label">目前狀態 Status</div>
+      <div class="value" id="statusVal">待機中</div>
+    </div>
+  </div>
+  <div class="ctrl">
+    <div class="row"><span>爪子抓力半徑</span><span id="gripOut">0.95</span></div>
+    <input type="range" id="gripSlider" min="0.6" max="1.4" step="0.05" value="0.95">
+  </div>
+  <div class="ctrl">
+    <div class="row"><span>中途鬆脫機率</span><span id="slipOut">25%</span></div>
+    <input type="range" id="slipSlider" min="0" max="80" step="1" value="25">
+  </div>
+  <div class="ctrl">
+    <div class="row"><span>天車移動速度</span><span id="speedOut">3.0</span></div>
+    <input type="range" id="speedSlider" min="1" max="6" step="0.1" value="3">
+  </div>
+  <div class="ctrl">
+    <div class="row"><span>甩爪幅度 Swing Power</span><span id="swingOut">1.00</span></div>
+    <input type="range" id="swingSlider" min="0" max="2" step="0.05" value="1">
+  </div>
+  <button id="resetBtn" type="button">重新補滿娃娃（Reset）</button>
+  <div class="hint">
+    <kbd>W A S D</kbd> / <kbd>方向鍵</kbd> 移動天車（急停反拉可甩爪）<br>
+    <kbd>Space</kbd> 下爪；上升 / 回程中再按 <kbd>Space</kbd> 提前甩出<br>
+    <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切換視角・滑鼠拖曳旋轉・滾輪縮放
+  </div>
+</div>
+
+<div id="views" class="glass">
+  <button type="button" data-view="front" class="active">正面 (1)</button>
+  <button type="button" data-view="side">側面 (2)</button>
+  <button type="button" data-view="top">俯視 (3)</button>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as CANNON from 'cannon-es';
+
+/* =========================================================
+   常數設定
+   ========================================================= */
+const TOY_COUNT = 18;
+const PIVOT_Y = 6.72;
+const CLAW_TOP_Y = 5.8;
+const CLAW_MIN_Y = 1.1;
+const ROPE_MIN = PIVOT_Y - CLAW_TOP_Y;
+const ROPE_MAX = PIVOT_Y - CLAW_MIN_Y;
+const GANTRY_LIMIT = 2.4;
+const WALL_SAFE = 2.65;
+const CHUTE_X = -2.0;
+const CHUTE_Z = 2.0;
+const DROP_SPEED = 2.6;
+const LIFT_SPEED = 2.0;
+const DETECT_DIST = 0.85;
+const CLOSE_TIME = 0.4;
+const RELEASE_WAIT = 0.6;
+const ARM_REST = 0.15;
+const ARM_OPEN = 0.62;
+const ARM_CLOSED = -0.12;
+const HUB_OFFSET = 0.6;
+const SWING_MAX = THREE.MathUtils.degToRad(38);
+const SWING_BASE_DAMPING = 0.7;
+const THROW_FACTOR = 1.3;
+
+const NEON_PINK = 0xff007f;
+const NEON_CYAN = 0x00f5ff;
+const OBSIDIAN = 0x141224;
+
+const STATUS_TEXT = {
+  IDLE: '待機中',
+  DROPPING: '下爪中',
+  GRABBING: '夾取中',
+  LIFTING: '上升中',
+  RETURNING: '回到出口',
+  RELEASING: '放開中'
+};
+
+const MACARON_COLORS = [0xffb3c6, 0xa0d8ef, 0xfff1a8, 0xb5ead7, 0xd5c6f5];
+
+/* =========================================================
+   音效系統（Web Audio API）
+   ========================================================= */
+const SoundFX = {
+  ctx: null,
+  master: null,
+  motorOsc: null,
+  motorOsc2: null,
+  motorGain: null,
+  motorOn: false,
+
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.55;
+      this.master.connect(this.ctx.destination);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 380;
+      this.motorGain = this.ctx.createGain();
+      this.motorGain.gain.value = 0;
+      this.motorOsc = this.ctx.createOscillator();
+      this.motorOsc.type = 'sawtooth';
+      this.motorOsc.frequency.value = 68;
+      this.motorOsc2 = this.ctx.createOscillator();
+      this.motorOsc2.type = 'square';
+      this.motorOsc2.frequency.value = 102;
+      const osc2Gain = this.ctx.createGain();
+      osc2Gain.gain.value = 0.35;
+      this.motorOsc.connect(filter);
+      this.motorOsc2.connect(osc2Gain);
+      osc2Gain.connect(filter);
+      filter.connect(this.motorGain);
+      this.motorGain.connect(this.master);
+      this.motorOsc.start();
+      this.motorOsc2.start();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+
+  ready() {
+    return this.ctx !== null && this.ctx.state === 'running';
+  },
+
+  setMotor(on) {
+    if (!this.ready() || on === this.motorOn) return;
+    this.motorOn = on;
+    const t = this.ctx.currentTime;
+    this.motorGain.gain.cancelScheduledValues(t);
+    this.motorGain.gain.setTargetAtTime(on ? 0.09 : 0, t, 0.05);
+  },
+
+  tone(type, freqStart, freqEnd, start, duration, volume) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, start);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(freqEnd, 1), start + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(start);
+    osc.stop(start + duration + 0.05);
+    return osc;
+  },
+
+  drop() {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime;
+    this.tone('square', 880, 660, t, 0.08, 0.15);
+    this.tone('square', 660, 140, t + 0.09, 0.45, 0.13);
+  },
+
+  fling() {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime;
+    this.tone('square', 300, 1200, t, 0.18, 0.12);
+    this.tone('triangle', 1200, 600, t + 0.18, 0.2, 0.1);
+  },
+
+  slip() {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime;
+    const osc = this.tone('sawtooth', 520, 70, t, 0.9, 0.14);
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 9;
+    lfoGain.gain.value = 30;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    lfo.start(t);
+    lfo.stop(t + 0.95);
+    this.tone('triangle', 330, 311, t + 0.15, 0.3, 0.12);
+    this.tone('triangle', 294, 277, t + 0.45, 0.3, 0.12);
+    this.tone('triangle', 262, 196, t + 0.75, 0.6, 0.12);
+  },
+
+  win() {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime;
+    const arp = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+    arp.forEach((f, i) => {
+      this.tone('square', f, f, t + i * 0.08, 0.12, 0.12);
+    });
+    const chordStart = t + arp.length * 0.08;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => {
+      this.tone('square', f, f, chordStart, 0.7, 0.07);
+    });
+    this.tone('triangle', 130.81, 130.81, chordStart, 0.7, 0.18);
+  }
+};
+
+function unlockAudio() {
+  SoundFX.init();
+}
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
+
+/* =========================================================
+   Three.js 場景、後製泛光
+   ========================================================= */
+const container = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.85;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07050f);
+scene.fog = new THREE.Fog(0x07050f, 24, 50);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTexture = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+scene.environment = envTexture;
+pmrem.dispose();
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 8, 15);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 3.6, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 5;
+controls.maxDistance = 32;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.update();
+
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setSize(window.innerWidth, window.innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.38, 0.3, 0.92);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+/* 燈光 */
+scene.add(new THREE.HemisphereLight(0x7a5cff, 0x12081f, 0.35));
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+
+const keyLight = new THREE.DirectionalLight(0xfff4ff, 1.25);
+keyLight.position.set(4, 14, 8);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.left = -6;
+keyLight.shadow.camera.right = 6;
+keyLight.shadow.camera.top = 6;
+keyLight.shadow.camera.bottom = -6;
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 30;
+keyLight.shadow.bias = -0.0005;
+scene.add(keyLight);
+
+/* 機台內部頂端：洋紅與青色點光源 */
+const magentaLight = new THREE.PointLight(0xff2ba6, 26, 12, 1.5);
+magentaLight.position.set(-1.6, 6.4, 0.8);
+scene.add(magentaLight);
+const cyanLight = new THREE.PointLight(0x19f0ff, 26, 12, 1.5);
+cyanLight.position.set(1.6, 6.4, -0.8);
+scene.add(cyanLight);
+/* 出物口內的青色補光 */
+const chuteLight = new THREE.PointLight(NEON_CYAN, 6, 4, 2);
+chuteLight.position.set(-2.0, -0.6, 2.0);
+scene.add(chuteLight);
+
+/* =========================================================
+   程式生成貼圖（CanvasTexture）
+   ========================================================= */
+function makeCanvas(w, h) {
+  const cvs = document.createElement('canvas');
+  cvs.width = w;
+  cvs.height = h;
+  return cvs;
+}
+
+/* Synthwave 地板：深紫底 + 霓虹青格線 */
+function makeGridTextures() {
+  const size = 512;
+  const cells = 8;
+  const step = size / cells;
+
+  const baseCvs = makeCanvas(size, size);
+  const g = baseCvs.getContext('2d');
+  const grad = g.createRadialGradient(size / 2, size / 2, 20, size / 2, size / 2, size * 0.75);
+  grad.addColorStop(0, '#2a0f4d');
+  grad.addColorStop(1, '#170830');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  g.strokeStyle = 'rgba(0, 245, 255, 0.85)';
+  g.shadowColor = '#00f5ff';
+  g.shadowBlur = 10;
+  g.lineWidth = 3;
+  for (let i = 0; i <= cells; i++) {
+    const p = Math.min(i * step, size - 1.5);
+    g.beginPath();
+    g.moveTo(p, 0);
+    g.lineTo(p, size);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, p);
+    g.lineTo(size, p);
+    g.stroke();
+  }
+
+  const emiCvs = makeCanvas(size, size);
+  const e = emiCvs.getContext('2d');
+  e.fillStyle = '#000000';
+  e.fillRect(0, 0, size, size);
+  e.strokeStyle = '#00f5ff';
+  e.shadowColor = '#00f5ff';
+  e.shadowBlur = 12;
+  e.lineWidth = 3;
+  for (let i = 0; i <= cells; i++) {
+    const p = Math.min(i * step, size - 1.5);
+    e.beginPath();
+    e.moveTo(p, 0);
+    e.lineTo(p, size);
+    e.stroke();
+    e.beginPath();
+    e.moveTo(0, p);
+    e.lineTo(size, p);
+    e.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(baseCvs);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  const emissiveMap = new THREE.CanvasTexture(emiCvs);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.anisotropy = 8;
+  return { map, emissiveMap };
+}
+
+/* 黑黃斜紋警示貼紙 */
+function makeHazardTexture() {
+  const w = 256;
+  const h = 32;
+  const cvs = makeCanvas(w, h);
+  const g = cvs.getContext('2d');
+  g.fillStyle = '#111111';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffd400';
+  const band = 16;
+  for (let x = -h; x < w + h; x += band * 2) {
+    g.beginPath();
+    g.moveTo(x, h);
+    g.lineTo(x + band, h);
+    g.lineTo(x + band + h, 0);
+    g.lineTo(x + h, 0);
+    g.closePath();
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/* 拉絲金屬 */
+function makeBrushedTexture() {
+  const w = 512;
+  const h = 64;
+  const cvs = makeCanvas(w, h);
+  const g = cvs.getContext('2d');
+  g.fillStyle = '#c9ced8';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {
+    const y = Math.random() * h;
+    const shade = 170 + Math.floor(Math.random() * 80);
+    g.strokeStyle = `rgba(${shade}, ${shade}, ${shade + 8}, ${0.25 + Math.random() * 0.35})`;
+    g.lineWidth = Math.random() * 1.2 + 0.3;
+    g.beginPath();
+    const x0 = Math.random() * w * 0.3;
+    g.moveTo(x0, y);
+    g.lineTo(x0 + w * (0.4 + Math.random() * 0.6), y);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const gridTex = makeGridTextures();
+const hazardTex = makeHazardTexture();
+const brushedTex = makeBrushedTexture();
+
+/* =========================================================
+   Cannon-es 物理世界
+   ========================================================= */
+const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+world.broadphase = new CANNON.SAPBroadphase(world);
+world.solver.iterations = 12;
+world.allowSleep = false;
+
+const staticMat = new CANNON.Material('static');
+const toyMat = new CANNON.Material('toy');
+world.addContactMaterial(new CANNON.ContactMaterial(toyMat, staticMat, { friction: 0.6, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(toyMat, toyMat, { friction: 0.6, restitution: 0.1 }));
+world.defaultContactMaterial.friction = 0.6;
+world.defaultContactMaterial.restitution = 0.1;
+
+/* 建立靜態方塊（物理 + 視覺同步） */
+function addStaticBox(cx, cy, cz, sx, sy, sz, material, castShadow) {
+  const body = new CANNON.Body({ mass: 0, material: staticMat });
+  body.addShape(new CANNON.Box(new CANNON.Vec3(sx / 2, sy / 2, sz / 2)));
+  body.position.set(cx, cy, cz);
+  world.addBody(body);
+  let mesh = null;
+  if (material) {
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+    mesh.position.set(cx, cy, cz);
+    mesh.receiveShadow = true;
+    mesh.castShadow = Boolean(castShadow);
+    scene.add(mesh);
+  }
+  return { body, mesh };
+}
+
+function addVisualBox(cx, cy, cz, sx, sy, sz, material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+  mesh.position.set(cx, cy, cz);
+  scene.add(mesh);
+  return mesh;
+}
+
+/* --- L 型防穿模地板（厚度 0.4，頂面 y = 0） --- */
+function makeFloorMaterial(repeatX, repeatY) {
+  const map = gridTex.map.clone();
+  map.repeat.set(repeatX, repeatY);
+  map.needsUpdate = true;
+  const emissiveMap = gridTex.emissiveMap.clone();
+  emissiveMap.repeat.set(repeatX, repeatY);
+  emissiveMap.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({
+    map,
+    emissiveMap,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.6,
+    roughness: 0.45,
+    metalness: 0.2,
+    envMapIntensity: 0.15
+  });
+}
+/* 每 0.5 單位一格，8 格 = 4 單位一張貼圖 */
+const floorMatA = makeFloorMaterial(1.0, 1.5);
+const floorMatB = makeFloorMaterial(0.5, 1.0);
+/* 右側大地板：X -1 ~ 3，Z -3 ~ 3 */
+addStaticBox(1.0, -0.2, 0.0, 4.0, 0.4, 6.0, floorMatA, false);
+/* 左後方地板：X -3 ~ -1，Z -3 ~ 1 */
+addStaticBox(-2.0, -0.2, -1.0, 2.0, 0.4, 4.0, floorMatB, false);
+
+/* --- 四面玻璃牆（厚度 0.2） --- */
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xd9c8ff,
+  transparent: true,
+  opacity: 0.15,
+  roughness: 0.04,
+  metalness: 0.1,
+  envMapIntensity: 0.2,
+  depthWrite: false,
+  side: THREE.DoubleSide
+});
+const WALL_H = 7.0;
+addStaticBox(0, WALL_H / 2, 3.1, 6.4, WALL_H, 0.2, glassMat, false);
+addStaticBox(0, WALL_H / 2, -3.1, 6.4, WALL_H, 0.2, glassMat, false);
+addStaticBox(3.1, WALL_H / 2, 0, 0.2, WALL_H, 6.0, glassMat, false);
+addStaticBox(-3.1, WALL_H / 2, 0, 0.2, WALL_H, 6.0, glassMat, false);
+/* 頂部封板（避免娃娃彈出，視覺不顯示） */
+addStaticBox(0, 7.6, 0, 6.4, 0.2, 6.4, null, false);
+
+/* --- 洞口透明亞克力擋板（高度 0.7，厚度 0.1） --- */
+const acrylicMat = new THREE.MeshPhysicalMaterial({
+  color: 0x9ffcff,
+  transparent: true,
+  opacity: 0.3,
+  roughness: 0.05,
+  metalness: 0.0,
+  emissive: NEON_CYAN,
+  emissiveIntensity: 0.12,
+  depthWrite: false,
+  side: THREE.DoubleSide
+});
+addStaticBox(-1.0, 0.35, 2.0, 0.1, 0.7, 2.0, acrylicMat, false);
+addStaticBox(-2.0, 0.35, 1.0, 2.0, 0.7, 0.1, acrylicMat, false);
+
+/* --- 高光澤材質 --- */
+const obsidianMat = new THREE.MeshStandardMaterial({
+  color: OBSIDIAN,
+  metalness: 0.6,
+  roughness: 0.25,
+  envMapIntensity: 0.5
+});
+const neonPinkMat = new THREE.MeshStandardMaterial({
+  color: NEON_PINK,
+  emissive: NEON_PINK,
+  emissiveIntensity: 1.5,
+  metalness: 0.6,
+  roughness: 0.3
+});
+const neonCyanMat = new THREE.MeshStandardMaterial({
+  color: NEON_CYAN,
+  emissive: NEON_CYAN,
+  emissiveIntensity: 1.5,
+  metalness: 0.6,
+  roughness: 0.3
+});
+
+/* --- 對角配色霓虹支柱 --- */
+const pillarHeight = WALL_H + 0.6 + 3.4;
+const pillarGeo = new THREE.CylinderGeometry(0.12, 0.12, pillarHeight, 20);
+const pillarCorners = [
+  { x: -3.2, z: 3.2, mat: neonPinkMat },
+  { x: 3.2, z: 3.2, mat: neonCyanMat },
+  { x: 3.2, z: -3.2, mat: neonPinkMat },
+  { x: -3.2, z: -3.2, mat: neonCyanMat }
+];
+pillarCorners.forEach((c) => {
+  const pillar = new THREE.Mesh(pillarGeo, c.mat);
+  pillar.position.set(c.x, -3.4 + pillarHeight / 2, c.z);
+  scene.add(pillar);
+});
+
+/* --- 頂部燈箱框（曜石黑）與霓虹邊框 --- */
+addVisualBox(0, 7.18, 3.25, 6.8, 0.36, 0.3, obsidianMat);
+addVisualBox(0, 7.18, -3.25, 6.8, 0.36, 0.3, obsidianMat);
+addVisualBox(3.25, 7.18, 0, 0.3, 0.36, 6.2, obsidianMat);
+addVisualBox(-3.25, 7.18, 0, 0.3, 0.36, 6.2, obsidianMat);
+
+const edgeStripMats = [];
+function addNeonStrip(cx, cy, cz, sx, sy, sz, color) {
+  const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.5 });
+  edgeStripMats.push({ mat, phase: edgeStripMats.length * 0.9 });
+  return addVisualBox(cx, cy, cz, sx, sy, sz, mat);
+}
+addNeonStrip(0, 7.0, 3.41, 6.8, 0.06, 0.04, NEON_PINK);
+addNeonStrip(0, 7.36, 3.41, 6.8, 0.06, 0.04, NEON_CYAN);
+addNeonStrip(0, 7.36, -3.41, 6.8, 0.06, 0.04, NEON_PINK);
+addNeonStrip(3.41, 7.36, 0, 0.04, 0.06, 6.8, NEON_CYAN);
+addNeonStrip(-3.41, 7.36, 0, 0.04, 0.06, 6.8, NEON_PINK);
+addNeonStrip(0, -0.32, 3.34, 6.6, 0.06, 0.04, NEON_CYAN);
+addNeonStrip(0, -3.32, 3.34, 6.6, 0.06, 0.04, NEON_PINK);
+
+/* --- 機台下方底座（曜石黑） --- */
+const cabinetH = 3.0;
+addVisualBox(0, -0.4 - cabinetH / 2, 3.2, 6.6, cabinetH, 0.2, obsidianMat);
+addVisualBox(0, -0.4 - cabinetH / 2, -3.2, 6.6, cabinetH, 0.2, obsidianMat);
+addVisualBox(-3.2, -0.4 - cabinetH / 2, 0, 0.2, cabinetH, 6.6, obsidianMat);
+addVisualBox(3.2, -0.4 - cabinetH / 2, 0, 0.2, cabinetH, 6.6, obsidianMat);
+addVisualBox(0, -0.4 - cabinetH, 0, 6.6, 0.2, 6.6, obsidianMat);
+
+/* 底座前方的控制台與取物門 */
+const consoleMesh = addVisualBox(1.2, -0.75, 3.55, 3.2, 0.5, 0.5, obsidianMat);
+consoleMesh.rotation.x = -0.25;
+const joyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 20), neonCyanMat);
+joyBase.position.set(0.6, -0.42, 3.6);
+scene.add(joyBase);
+const joyStick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 10), obsidianMat);
+joyStick.position.set(0.6, -0.25, 3.6);
+scene.add(joyStick);
+const joyBall = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), neonPinkMat);
+joyBall.position.set(0.6, -0.06, 3.6);
+scene.add(joyBall);
+const bigButton = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 24), neonPinkMat);
+bigButton.position.set(1.8, -0.43, 3.6);
+scene.add(bigButton);
+
+const doorMat = new THREE.MeshStandardMaterial({ color: 0x050308, emissive: NEON_PINK, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.5 });
+addVisualBox(-2.0, -1.7, 3.32, 1.6, 1.0, 0.05, doorMat);
+addNeonStrip(-2.0, -1.17, 3.35, 1.7, 0.05, 0.04, NEON_CYAN);
+addNeonStrip(-2.0, -2.23, 3.35, 1.7, 0.05, 0.04, NEON_CYAN);
+
+/* 出物口井道（深色內壁） */
+const shaftMat = new THREE.MeshStandardMaterial({ color: 0x06040c, roughness: 0.9, side: THREE.DoubleSide });
+const shaftDepth = 2.8;
+const shaft = new THREE.Mesh(new THREE.BoxGeometry(2.0, shaftDepth, 2.0), shaftMat);
+shaft.position.set(-2.0, -shaftDepth / 2 - 0.01, 2.0);
+scene.add(shaft);
+
+/* 出物口：青色發光邊框 + 黑黃警示條 */
+addVisualBox(-2.0, 0.02, 2.96, 2.0, 0.04, 0.06, neonCyanMat);
+addVisualBox(-2.96, 0.02, 2.0, 0.06, 0.04, 2.0, neonCyanMat);
+addVisualBox(-1.0, 0.72, 2.0, 0.12, 0.04, 2.0, neonCyanMat);
+addVisualBox(-2.0, 0.72, 1.0, 2.0, 0.04, 0.12, neonCyanMat);
+
+function addHazardStrip(cx, cz, length, width, alongZ) {
+  const tex = hazardTex.clone();
+  tex.repeat.set(length / (width * 8), 1);
+  tex.needsUpdate = true;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, emissive: 0x332a00, emissiveIntensity: 0.6 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length, width), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  if (alongZ) mesh.rotation.z = Math.PI / 2;
+  mesh.position.set(cx, 0.006, cz);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+addHazardStrip(-0.78, 1.81, 2.38, 0.32, true);
+addHazardStrip(-2.0, 0.78, 2.0, 0.32, false);
+
+/* 外部展示地面 */
+const stage = new THREE.Mesh(
+  new THREE.CircleGeometry(18, 64),
+  new THREE.MeshStandardMaterial({ color: 0x0c0918, roughness: 0.55, metalness: 0.35 })
+);
+stage.rotation.x = -Math.PI / 2;
+stage.position.y = -3.5;
+stage.receiveShadow = true;
+scene.add(stage);
+const stageRing = new THREE.Mesh(
+  new THREE.RingGeometry(5.6, 5.75, 64),
+  new THREE.MeshBasicMaterial({ color: NEON_PINK, side: THREE.DoubleSide })
+);
+stageRing.rotation.x = -Math.PI / 2;
+stageRing.position.y = -3.49;
+scene.add(stageRing);
+
+/* =========================================================
+   頂部復古霓虹招牌「★ LUCKY CLAW ★」
+   ========================================================= */
+const signCanvas = makeCanvas(1024, 224);
+const signCtx = signCanvas.getContext('2d');
+const signTexture = new THREE.CanvasTexture(signCanvas);
+signTexture.colorSpace = THREE.SRGBColorSpace;
+signTexture.anisotropy = 8;
+
+function drawSign(flicker) {
+  const g = signCtx;
+  const w = signCanvas.width;
+  const h = signCanvas.height;
+  g.save();
+  g.clearRect(0, 0, w, h);
+  const bg = g.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#1d1033');
+  bg.addColorStop(1, '#0b0716');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+
+  g.lineWidth = 6;
+  g.strokeStyle = '#00f5ff';
+  g.shadowColor = '#00f5ff';
+  g.shadowBlur = 22;
+  g.strokeRect(20, 20, w - 40, h - 40);
+
+  g.font = '900 104px "Arial Black", "Segoe UI Black", "Segoe UI", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const alpha = flicker;
+  g.shadowColor = '#ff007f';
+  g.shadowBlur = 46 * alpha;
+  g.fillStyle = `rgba(255, 60, 160, ${alpha})`;
+  g.fillText('★ LUCKY CLAW ★', w / 2, h / 2 + 6);
+  g.shadowBlur = 18 * alpha;
+  g.fillStyle = `rgba(255, 215, 236, ${alpha})`;
+  g.fillText('★ LUCKY CLAW ★', w / 2, h / 2 + 6);
+  g.shadowBlur = 0;
+  g.lineWidth = 2;
+  g.strokeStyle = `rgba(255, 255, 255, ${0.8 * alpha})`;
+  g.strokeText('★ LUCKY CLAW ★', w / 2, h / 2 + 6);
+  g.restore();
+  signTexture.needsUpdate = true;
+}
+drawSign(1);
+
+const SIGN_W = 6.2;
+const SIGN_H = 1.36;
+const SIGN_D = 0.32;
+const SIGN_Y = 8.15;
+const SIGN_Z = 3.1;
+const signFaceMat = new THREE.MeshBasicMaterial({ map: signTexture });
+const signBox = new THREE.Mesh(
+  new THREE.BoxGeometry(SIGN_W, SIGN_H, SIGN_D),
+  [obsidianMat, obsidianMat, obsidianMat, obsidianMat, signFaceMat, obsidianMat]
+);
+signBox.position.set(0, SIGN_Y, SIGN_Z);
+scene.add(signBox);
+addVisualBox(-2.4, 7.5, SIGN_Z, 0.12, 0.4, 0.12, obsidianMat);
+addVisualBox(2.4, 7.5, SIGN_Z, 0.12, 0.4, 0.12, obsidianMat);
+
+/* 12 顆 LED 跑馬燈泡（沿招牌外框依序排列） */
+const ledGeo = new THREE.SphereGeometry(0.075, 14, 10);
+const LED_COLORS = [0xffe14d, NEON_PINK, NEON_CYAN];
+const leds = [];
+const ledZ = SIGN_Z + SIGN_D / 2 + 0.05;
+const ledTopY = SIGN_Y + SIGN_H / 2 - 0.02;
+const ledBotY = SIGN_Y - SIGN_H / 2 + 0.02;
+const ledPositions = [];
+for (let i = 0; i < 5; i++) ledPositions.push([-2.8 + i * 1.4, ledTopY]);
+ledPositions.push([SIGN_W / 2 + 0.02, SIGN_Y]);
+for (let i = 0; i < 5; i++) ledPositions.push([2.8 - i * 1.4, ledBotY]);
+ledPositions.push([-SIGN_W / 2 - 0.02, SIGN_Y]);
+ledPositions.forEach(([x, y], i) => {
+  const color = LED_COLORS[i % LED_COLORS.length];
+  const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2 });
+  const led = new THREE.Mesh(ledGeo, mat);
+  led.position.set(x, y, ledZ);
+  scene.add(led);
+  leds.push(mat);
+});
+
+/* =========================================================
+   天車（Gantry）與三爪夾子
+   ========================================================= */
+const brushedMat = new THREE.MeshStandardMaterial({
+  color: 0xdfe3ea,
+  map: brushedTex,
+  metalness: 0.85,
+  roughness: 0.2,
+  envMapIntensity: 1.2
+});
+const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f8, metalness: 1.0, roughness: 0.08, envMapIntensity: 1.6 });
+const rubberMat = new THREE.MeshStandardMaterial({ color: NEON_PINK, roughness: 0.75, metalness: 0.0, emissive: NEON_PINK, emissiveIntensity: 0.35 });
+const hubGlowMat = new THREE.MeshStandardMaterial({ color: NEON_PINK, emissive: NEON_PINK, emissiveIntensity: 2.0 });
+
+/* 第一層：固定的 Z 向側軌 */
+const sideRailGeo = new THREE.BoxGeometry(0.16, 0.12, 6.2);
+const railL = new THREE.Mesh(sideRailGeo, brushedMat);
+railL.position.set(-2.9, 7.0, 0);
+scene.add(railL);
+const railR = new THREE.Mesh(sideRailGeo, brushedMat);
+railR.position.set(2.9, 7.0, 0);
+scene.add(railR);
+
+/* 第二層：沿 Z 移動的 X 向橫樑 */
+const bridge = new THREE.Group();
+const bridgeBeamA = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.08, 0.08), brushedMat);
+bridgeBeamA.position.set(0, 0, -0.12);
+bridge.add(bridgeBeamA);
+const bridgeBeamB = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.08, 0.08), brushedMat);
+bridgeBeamB.position.set(0, 0, 0.12);
+bridge.add(bridgeBeamB);
+const bridgeEndL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.4), obsidianMat);
+bridgeEndL.position.set(-2.9, 0.08, 0);
+bridge.add(bridgeEndL);
+const bridgeEndR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.4), obsidianMat);
+bridgeEndR.position.set(2.9, 0.08, 0);
+bridge.add(bridgeEndR);
+bridge.position.y = 6.88;
+scene.add(bridge);
+
+/* 天車滑座 */
+const carriage = new THREE.Group();
+const carriageBox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, 0.5), obsidianMat);
+carriage.add(carriageBox);
+const carriageLight = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.04, 0.52), neonCyanMat);
+carriageLight.position.y = -0.12;
+carriage.add(carriageLight);
+carriage.position.y = 6.84;
+scene.add(carriage);
+
+/* 擺盪支點（Pivot）：鋼索與爪子群組都掛在這裡 */
+const swingPivot = new THREE.Group();
+scene.add(swingPivot);
+
+/* 伸縮鋼索 */
+const cableGeo = new THREE.CylinderGeometry(0.025, 0.025, 1, 8);
+cableGeo.translate(0, -0.5, 0);
+const cable = new THREE.Mesh(cableGeo, chromeMat);
+swingPivot.add(cable);
+
+/* 爪子中心 */
+const clawGroup = new THREE.Group();
+const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.36, 24), chromeMat);
+hub.castShadow = true;
+clawGroup.add(hub);
+const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), obsidianMat);
+hubCap.position.y = 0.18;
+clawGroup.add(hubCap);
+const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 8, 32), hubGlowMat);
+hubRing.rotation.x = Math.PI / 2;
+hubRing.position.y = -0.05;
+clawGroup.add(hubRing);
+swingPivot.add(clawGroup);
+
+/* 三根鉻銀弧形爪臂 + 桃紅防滑爪套 */
+const armCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(0.28, -0.22, 0),
+  new THREE.Vector3(0.42, -0.62, 0),
+  new THREE.Vector3(0.32, -0.95, 0),
+  new THREE.Vector3(0.1, -1.1, 0)
+]);
+const sleeveCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.39, -0.78, 0),
+  new THREE.Vector3(0.32, -0.95, 0),
+  new THREE.Vector3(0.1, -1.1, 0)
+]);
+const armGeo = new THREE.TubeGeometry(armCurve, 32, 0.045, 8, false);
+const sleeveGeo = new THREE.TubeGeometry(sleeveCurve, 16, 0.068, 10, false);
+const tipGeo = new THREE.SphereGeometry(0.075, 12, 10);
+const jointGeo = new THREE.SphereGeometry(0.07, 12, 10);
+const armHinges = [];
+for (let i = 0; i < 3; i++) {
+  const pivot = new THREE.Group();
+  pivot.rotation.y = (i * Math.PI * 2) / 3;
+  pivot.position.y = -0.17;
+  const hinge = new THREE.Group();
+  hinge.position.x = 0.13;
+  const arm = new THREE.Mesh(armGeo, chromeMat);
+  arm.castShadow = true;
+  hinge.add(arm);
+  const sleeve = new THREE.Mesh(sleeveGeo, rubberMat);
+  sleeve.castShadow = true;
+  hinge.add(sleeve);
+  const tip = new THREE.Mesh(tipGeo, rubberMat);
+  tip.position.set(0.1, -1.1, 0);
+  hinge.add(tip);
+  const joint = new THREE.Mesh(jointGeo, obsidianMat);
+  hinge.add(joint);
+  pivot.add(hinge);
+  clawGroup.add(pivot);
+  armHinges.push(hinge);
+}
+
+/* 爪子 KINEMATIC 剛體（不與其他物體產生碰撞回應，只作為鎖定錨點） */
+const clawBody = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC });
+clawBody.addShape(new CANNON.Sphere(0.2));
+clawBody.collisionFilterGroup = 2;
+clawBody.collisionFilterMask = 0;
+clawBody.collisionResponse = false;
+world.addBody(clawBody);
+
+/* 天車與爪子狀態 */
+const claw = {
+  x: 0,
+  z: 0,
+  rope: ROPE_MIN,
+  armAngle: ARM_REST,
+  armTarget: ARM_REST,
+  closeFrom: ARM_OPEN
+};
+
+/* 雙軸阻尼單擺狀態 */
+const swing = {
+  swingX: 0,
+  swingZ: 0,
+  swingVelX: 0,
+  swingVelZ: 0,
+  prevGx: claw.x,
+  prevGz: claw.z,
+  prevVx: 0,
+  prevVz: 0,
+  dampBoost: 1
+};
+
+const clawWorldPos = new THREE.Vector3(claw.x, PIVOT_Y - claw.rope, claw.z);
+const clawWorldVel = new THREE.Vector3();
+const prevClawWorldPos = clawWorldPos.clone();
+const swingOffset = new THREE.Vector3(0, -claw.rope, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+const swingDir = new THREE.Vector3();
+
+function updateSwing(dt) {
+  const safeDt = Math.max(dt, 1e-4);
+
+  /* 天車速度與加速度 */
+  const gvx = (claw.x - swing.prevGx) / safeDt;
+  const gvz = (claw.z - swing.prevGz) / safeDt;
+  const ax = THREE.MathUtils.clamp((gvx - swing.prevVx) / safeDt, -90, 90);
+  const az = THREE.MathUtils.clamp((gvz - swing.prevVz) / safeDt, -90, 90);
+  swing.prevGx = claw.x;
+  swing.prevGz = claw.z;
+  swing.prevVx = gvx;
+  swing.prevVz = gvz;
+
+  /* 單擺參數：繩長越長，回復越慢 */
+  const L = claw.rope;
+  const stiffness = 9.82 / Math.max(L, 1.0);
+  const damping = SWING_BASE_DAMPING * swing.dampBoost;
+  const swingSensitivity = settings.swingPower / Math.max(L, 1.6);
+
+  swing.swingVelX += (-stiffness * swing.swingX - damping * swing.swingVelX - az * swingSensitivity) * dt;
+  swing.swingVelZ += (-stiffness * swing.swingZ - damping * swing.swingVelZ + ax * swingSensitivity) * dt;
+  swing.swingX += swing.swingVelX * dt;
+  swing.swingZ += swing.swingVelZ * dt;
+
+  if (Math.abs(swing.swingX) > SWING_MAX) {
+    swing.swingX = Math.sign(swing.swingX) * SWING_MAX;
+    swing.swingVelX *= -0.25;
+  }
+  if (Math.abs(swing.swingZ) > SWING_MAX) {
+    swing.swingZ = Math.sign(swing.swingZ) * SWING_MAX;
+    swing.swingVelZ *= -0.25;
+  }
+
+  /* 擺角轉換為支點下方的偏移（swingZ 驅動 X 偏移、swingX 驅動 Z 偏移，爪子落後於天車加速方向） */
+  let ox = -L * Math.sin(swing.swingZ);
+  let oz = L * Math.sin(swing.swingX);
+
+  /* 防穿牆：爪心不得超出安全範圍 */
+  if (claw.x + ox > WALL_SAFE) {
+    ox = WALL_SAFE - claw.x;
+    swing.swingZ = Math.asin(THREE.MathUtils.clamp(-ox / L, -1, 1));
+    swing.swingVelZ *= -0.3;
+  } else if (claw.x + ox < -WALL_SAFE) {
+    ox = -WALL_SAFE - claw.x;
+    swing.swingZ = Math.asin(THREE.MathUtils.clamp(-ox / L, -1, 1));
+    swing.swingVelZ *= -0.3;
+  }
+  if (claw.z + oz > WALL_SAFE) {
+    oz = WALL_SAFE - claw.z;
+    swing.swingX = Math.asin(THREE.MathUtils.clamp(oz / L, -1, 1));
+    swing.swingVelX *= -0.3;
+  } else if (claw.z + oz < -WALL_SAFE) {
+    oz = -WALL_SAFE - claw.z;
+    swing.swingX = Math.asin(THREE.MathUtils.clamp(oz / L, -1, 1));
+    swing.swingVelX *= -0.3;
+  }
+
+  const horiz = (ox * ox + oz * oz) / (L * L);
+  const oy = -L * Math.sqrt(Math.max(0.05, 1 - horiz));
+  swingOffset.set(ox, oy, oz);
+
+  /* 爪心真實世界座標與世界速度 */
+  prevClawWorldPos.copy(clawWorldPos);
+  clawWorldPos.set(claw.x + ox, PIVOT_Y + oy, claw.z + oz);
+  clawWorldVel.subVectors(clawWorldPos, prevClawWorldPos).divideScalar(safeDt);
+}
+
+function updateClawVisual() {
+  bridge.position.z = claw.z;
+  carriage.position.set(claw.x, 6.84, claw.z);
+  swingPivot.position.set(claw.x, PIVOT_Y, claw.z);
+  swingDir.copy(swingOffset).normalize();
+  swingPivot.quaternion.setFromUnitVectors(DOWN, swingDir);
+  const hubDist = claw.rope - HUB_OFFSET;
+  clawGroup.position.set(0, -hubDist, 0);
+  cable.scale.y = Math.max(hubDist - 0.2, 0.01);
+  for (let i = 0; i < armHinges.length; i++) {
+    armHinges[i].rotation.z = claw.armAngle;
+  }
+}
+
+/* =========================================================
+   小熊公仔
+   ========================================================= */
+const bodyGeo = new THREE.SphereGeometry(0.42, 28, 20);
+const headGeo = new THREE.SphereGeometry(0.32, 28, 20);
+const earGeo = new THREE.SphereGeometry(0.11, 14, 10);
+const eyeGeo = new THREE.SphereGeometry(0.04, 10, 8);
+const noseGeo = new THREE.SphereGeometry(0.09, 14, 10);
+const noseTipGeo = new THREE.SphereGeometry(0.03, 8, 6);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.1 });
+const noseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+const toyMaterials = new Map();
+
+function getToyMaterial(color) {
+  if (!toyMaterials.has(color)) {
+    toyMaterials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.25, emissive: color, emissiveIntensity: 0.14 }));
+  }
+  return toyMaterials.get(color);
+}
+
+function createBearMesh(color) {
+  const mat = getToyMaterial(color);
+  const g = new THREE.Group();
+  const bodyMesh = new THREE.Mesh(bodyGeo, mat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  g.add(bodyMesh);
+  const headMesh = new THREE.Mesh(headGeo, mat);
+  headMesh.position.y = 0.52;
+  headMesh.castShadow = true;
+  headMesh.receiveShadow = true;
+  g.add(headMesh);
+  const earL = new THREE.Mesh(earGeo, mat);
+  earL.position.set(-0.2, 0.79, 0);
+  earL.castShadow = true;
+  g.add(earL);
+  const earR = new THREE.Mesh(earGeo, mat);
+  earR.position.set(0.2, 0.79, 0);
+  earR.castShadow = true;
+  g.add(earR);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeL.position.set(-0.11, 0.6, 0.28);
+  g.add(eyeL);
+  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeR.position.set(0.11, 0.6, 0.28);
+  g.add(eyeR);
+  const nose = new THREE.Mesh(noseGeo, noseMat);
+  nose.position.set(0, 0.49, 0.27);
+  nose.scale.set(1.2, 0.85, 0.8);
+  g.add(nose);
+  const noseTip = new THREE.Mesh(noseTipGeo, eyeMat);
+  noseTip.position.set(0, 0.52, 0.345);
+  g.add(noseTip);
+  return g;
+}
+
+let toys = [];
+
+function inChuteZone(x, z) {
+  return x < -0.6 && z > 0.6;
+}
+
+function buildSpawnPoints() {
+  const base = [-2.1, -0.7, 0.7, 2.1];
+  const layers = [1.5, 3.0, 4.5];
+  const pts = [];
+  layers.forEach((y, li) => {
+    const offset = li % 2 === 1 ? 0.35 : 0;
+    base.forEach((bx) => {
+      base.forEach((bz) => {
+        const x = bx + offset;
+        const z = bz + offset;
+        if (!inChuteZone(x, z)) {
+          pts.push({ x, y, z });
+        }
+      });
+    });
+  });
+  for (let i = pts.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pts[i];
+    pts[i] = pts[j];
+    pts[j] = tmp;
+  }
+  return pts.slice(0, TOY_COUNT);
+}
+
+function spawnToys() {
+  const points = buildSpawnPoints();
+  points.forEach((p) => {
+    const color = MACARON_COLORS[Math.floor(Math.random() * MACARON_COLORS.length)];
+    const mesh = createBearMesh(color);
+    scene.add(mesh);
+    const body = new CANNON.Body({ mass: 1.2, material: toyMat });
+    body.addShape(new CANNON.Sphere(0.42), new CANNON.Vec3(0, 0, 0));
+    body.addShape(new CANNON.Sphere(0.32), new CANNON.Vec3(0, 0.52, 0));
+    body.linearDamping = 0.3;
+    body.angularDamping = 0.4;
+    body.position.set(p.x, p.y, p.z);
+    body.quaternion.setFromEuler(0, Math.random() * Math.PI * 2, 0);
+    world.addBody(body);
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+    toys.push({ mesh, body });
+  });
+}
+
+/* =========================================================
+   鎖定約束管理（含動量繼承）
+   ========================================================= */
+let activeConstraints = [];
+let heldToy = null;
+const HOLD_PIVOT = new CANNON.Vec3(0, -0.35, 0);
+
+function lockToy(toy) {
+  toy.body.wakeUp();
+  toy.body.velocity.set(0, 0, 0);
+  toy.body.angularVelocity.set(0, 0, 0);
+  const c = new CANNON.LockConstraint(clawBody, toy.body, { maxForce: 1e5 });
+  /* 錨點改為娃娃中心，之後在上升時把它平滑拉進爪心正下方 */
+  c.pivotB.set(0, 0, 0);
+  c.pivotA.set(
+    toy.body.position.x - clawBody.position.x,
+    toy.body.position.y - clawBody.position.y,
+    toy.body.position.z - clawBody.position.z
+  );
+  world.addConstraint(c);
+  activeConstraints.push(c);
+  heldToy = toy;
+}
+
+function pullHeldToyIn(dt) {
+  const k = 1 - Math.exp(-dt * 4);
+  activeConstraints.forEach((c) => {
+    c.pivotA.x += (HOLD_PIVOT.x - c.pivotA.x) * k;
+    c.pivotA.y += (HOLD_PIVOT.y - c.pivotA.y) * k;
+    c.pivotA.z += (HOLD_PIVOT.z - c.pivotA.z) * k;
+  });
+}
+
+/* 解除所有鎖定；throwIt 為 true 時，把爪心世界速度 × 1.3 賦予被釋放的娃娃 */
+function releaseAllConstraints(throwIt) {
+  const released = heldToy;
+  activeConstraints.forEach((c) => world.removeConstraint(c));
+  activeConstraints = [];
+  heldToy = null;
+  if (throwIt && released) {
+    released.body.wakeUp();
+    released.body.velocity.set(
+      clawWorldVel.x * THROW_FACTOR,
+      clawWorldVel.y * THROW_FACTOR,
+      clawWorldVel.z * THROW_FACTOR
+    );
+  }
+  return released;
+}
+
+function removeToy(toy) {
+  if (heldToy === toy) {
+    releaseAllConstraints(false);
+  }
+  scene.remove(toy.mesh);
+  world.removeBody(toy.body);
+  const idx = toys.indexOf(toy);
+  if (idx !== -1) toys.splice(idx, 1);
+}
+
+function resetToys() {
+  releaseAllConstraints(false);
+  const copy = toys.slice();
+  copy.forEach((t) => removeToy(t));
+  toys = [];
+  spawnToys();
+}
+
+/* =========================================================
+   UI
+   ========================================================= */
+const scoreEl = document.getElementById('scoreVal');
+const statusEl = document.getElementById('statusVal');
+const gripSlider = document.getElementById('gripSlider');
+const slipSlider = document.getElementById('slipSlider');
+const speedSlider = document.getElementById('speedSlider');
+const swingSlider = document.getElementById('swingSlider');
+const gripOut = document.getElementById('gripOut');
+const slipOut = document.getElementById('slipOut');
+const speedOut = document.getElementById('speedOut');
+const swingOut = document.getElementById('swingOut');
+const resetBtn = document.getElementById('resetBtn');
+const toastEl = document.getElementById('toast');
+const viewButtons = Array.from(document.querySelectorAll('#views button'));
+
+const settings = {
+  grabRadius: parseFloat(gripSlider.value),
+  slipChance: parseFloat(slipSlider.value) / 100,
+  speed: parseFloat(speedSlider.value),
+  swingPower: parseFloat(swingSlider.value)
+};
+
+gripSlider.addEventListener('input', () => {
+  settings.grabRadius = parseFloat(gripSlider.value);
+  gripOut.textContent = settings.grabRadius.toFixed(2);
+});
+slipSlider.addEventListener('input', () => {
+  settings.slipChance = parseFloat(slipSlider.value) / 100;
+  slipOut.textContent = `${Math.round(settings.slipChance * 100)}%`;
+});
+speedSlider.addEventListener('input', () => {
+  settings.speed = parseFloat(speedSlider.value);
+  speedOut.textContent = settings.speed.toFixed(1);
+});
+swingSlider.addEventListener('input', () => {
+  settings.swingPower = parseFloat(swingSlider.value);
+  swingOut.textContent = settings.swingPower.toFixed(2);
+});
+resetBtn.addEventListener('click', () => {
+  resetToys();
+  resetBtn.blur();
+  showToast('娃娃已補滿！', false);
+});
+
+[gripSlider, slipSlider, speedSlider, swingSlider].forEach((el) => {
+  el.addEventListener('change', () => el.blur());
+});
+
+let score = 0;
+function setScore(v) {
+  score = v;
+  scoreEl.textContent = String(score);
+}
+
+function showToast(text, sad) {
+  toastEl.textContent = text;
+  toastEl.classList.remove('show');
+  toastEl.classList.toggle('sad', Boolean(sad));
+  void toastEl.offsetWidth;
+  toastEl.classList.add('show');
+}
+
+/* =========================================================
+   視角切換
+   ========================================================= */
+const VIEWS = {
+  front: { pos: new THREE.Vector3(0, 8, 15), target: new THREE.Vector3(0, 3.6, 0) },
+  side: { pos: new THREE.Vector3(15, 7.5, 0.5), target: new THREE.Vector3(0, 3.2, 0) },
+  top: { pos: new THREE.Vector3(0, 17, 0.6), target: new THREE.Vector3(0, 1, 0) }
+};
+const camTween = {
+  active: false,
+  t: 0,
+  fromPos: new THREE.Vector3(),
+  toPos: new THREE.Vector3(),
+  fromTarget: new THREE.Vector3(),
+  toTarget: new THREE.Vector3()
+};
+
+function setView(name) {
+  const v = VIEWS[name];
+  if (!v) return;
+  camTween.active = true;
+  camTween.t = 0;
+  camTween.fromPos.copy(camera.position);
+  camTween.toPos.copy(v.pos);
+  camTween.fromTarget.copy(controls.target);
+  camTween.toTarget.copy(v.target);
+  viewButtons.forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+}
+
+viewButtons.forEach((b) => {
+  b.addEventListener('click', () => {
+    setView(b.dataset.view);
+    b.blur();
+  });
+});
+
+function updateCamTween(dt) {
+  if (!camTween.active) return;
+  camTween.t = Math.min(camTween.t + dt / 0.8, 1);
+  const k = camTween.t * camTween.t * (3 - 2 * camTween.t);
+  camera.position.lerpVectors(camTween.fromPos, camTween.toPos, k);
+  controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, k);
+  if (camTween.t >= 1) camTween.active = false;
+}
+
+/* =========================================================
+   鍵盤控制
+   ========================================================= */
+const keys = new Set();
+const PREVENT_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+
+window.addEventListener('keydown', (e) => {
+  if (PREVENT_KEYS.includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.code === 'Space' && !e.repeat) {
+    onSpace();
+  }
+  if (e.code === 'Digit1' || e.code === 'Numpad1') setView('front');
+  if (e.code === 'Digit2' || e.code === 'Numpad2') setView('side');
+  if (e.code === 'Digit3' || e.code === 'Numpad3') setView('top');
+});
+window.addEventListener('keyup', (e) => {
+  if (PREVENT_KEYS.includes(e.code)) e.preventDefault();
+  keys.delete(e.code);
+});
+window.addEventListener('blur', () => keys.clear());
+
+/* =========================================================
+   狀態機
+   ========================================================= */
+let state = 'IDLE';
+let stateTimer = 0;
+let slipChecked = false;
+
+function setState(s) {
+  state = s;
+  stateTimer = 0;
+  statusEl.textContent = STATUS_TEXT[s];
+}
+
+function onSpace() {
+  if (state === 'IDLE') {
+    SoundFX.init();
+    SoundFX.drop();
+    claw.armTarget = ARM_OPEN;
+    setState('DROPPING');
+    return;
+  }
+  if ((state === 'LIFTING' || state === 'RETURNING') && heldToy) {
+    releaseAllConstraints(true);
+    claw.armTarget = ARM_OPEN;
+    SoundFX.fling();
+    showToast('甩出去！', false);
+  }
+}
+
+function nearestToy(pos) {
+  let best = Infinity;
+  let bestToy = null;
+  for (let i = 0; i < toys.length; i++) {
+    const p = toys[i].body.position;
+    const dx = p.x - pos.x;
+    const dy = p.y - pos.y;
+    const dz = p.z - pos.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < best) {
+      best = d;
+      bestToy = toys[i];
+    }
+  }
+  return { dist: best, toy: bestToy };
+}
+
+const camDir = new THREE.Vector3();
+const camRight = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+function getInputVector() {
+  let ix = 0;
+  let iz = 0;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
+  if (ix === 0 && iz === 0) return null;
+  camera.getWorldDirection(camDir);
+  camDir.y = 0;
+  if (camDir.lengthSq() < 1e-6) camDir.set(0, 0, -1);
+  camDir.normalize();
+  camRight.crossVectors(camDir, UP).normalize();
+  const mx = camRight.x * ix + camDir.x * iz;
+  const mz = camRight.z * ix + camDir.z * iz;
+  const len = Math.hypot(mx, mz);
+  return { x: mx / len, z: mz / len };
+}
+
+function updateStateMachine(dt) {
+  stateTimer += dt;
+  let moving = false;
+  swing.dampBoost = 1;
+
+  switch (state) {
+    case 'IDLE': {
+      claw.armTarget = ARM_REST;
+      const input = getInputVector();
+      if (input) {
+        const nx = THREE.MathUtils.clamp(claw.x + input.x * settings.speed * dt, -GANTRY_LIMIT, GANTRY_LIMIT);
+        const nz = THREE.MathUtils.clamp(claw.z + input.z * settings.speed * dt, -GANTRY_LIMIT, GANTRY_LIMIT);
+        moving = Math.abs(nx - claw.x) > 1e-5 || Math.abs(nz - claw.z) > 1e-5;
+        claw.x = nx;
+        claw.z = nz;
+      }
+      if (claw.rope > ROPE_MIN) {
+        claw.rope = Math.max(claw.rope - LIFT_SPEED * dt, ROPE_MIN);
+        moving = true;
+      }
+      break;
+    }
+    case 'DROPPING': {
+      claw.armTarget = ARM_OPEN;
+      moving = true;
+      claw.rope = Math.min(claw.rope + DROP_SPEED * dt, ROPE_MAX);
+      const near = nearestToy(clawWorldPos);
+      /* 接近娃娃堆時大幅增加阻尼，讓擺盪快速收斂 */
+      if (near.dist < 1.3) swing.dampBoost = 9;
+      if (clawWorldPos.y <= CLAW_MIN_Y || claw.rope >= ROPE_MAX || near.dist < DETECT_DIST) {
+        claw.closeFrom = claw.armAngle;
+        setState('GRABBING');
+      }
+      break;
+    }
+    case 'GRABBING': {
+      swing.dampBoost = 9;
+      const k = Math.min(stateTimer / CLOSE_TIME, 1);
+      const s = k * k * (3 - 2 * k);
+      claw.armAngle = claw.closeFrom + (ARM_CLOSED - claw.closeFrom) * s;
+      claw.armTarget = ARM_CLOSED;
+      if (k >= 1) {
+        const near = nearestToy(clawWorldPos);
+        if (near.toy && near.dist < settings.grabRadius) {
+          lockToy(near.toy);
+        }
+        slipChecked = false;
+        setState('LIFTING');
+      }
+      break;
+    }
+    case 'LIFTING': {
+      if (heldToy) claw.armTarget = ARM_CLOSED;
+      moving = true;
+      claw.rope = Math.max(claw.rope - LIFT_SPEED * dt, ROPE_MIN);
+      if (!slipChecked && heldToy && clawWorldPos.y >= 2.5 && clawWorldPos.y <= 4.5) {
+        slipChecked = true;
+        if (Math.random() < settings.slipChance) {
+          releaseAllConstraints(true);
+          claw.armTarget = ARM_REST;
+          SoundFX.slip();
+          showToast('啊…滑掉了！', true);
+        }
+      }
+      if (claw.rope <= ROPE_MIN) {
+        setState('RETURNING');
+      }
+      break;
+    }
+    case 'RETURNING': {
+      if (!heldToy) claw.armTarget = ARM_REST;
+      const dx = CHUTE_X - claw.x;
+      const dz = CHUTE_Z - claw.z;
+      const dist = Math.hypot(dx, dz);
+      const step = Math.max(settings.speed, 2.5) * dt;
+      if (dist <= step || dist < 0.01) {
+        claw.x = CHUTE_X;
+        claw.z = CHUTE_Z;
+        setState('RELEASING');
+      } else {
+        const ease = Math.min(1, dist / 0.5);
+        const s = Math.max(step * ease, step * 0.25);
+        claw.x += (dx / dist) * s;
+        claw.z += (dz / dist) * s;
+        moving = true;
+      }
+      break;
+    }
+    case 'RELEASING': {
+      claw.armTarget = ARM_OPEN;
+      if (activeConstraints.length > 0) {
+        releaseAllConstraints(true);
+      }
+      if (stateTimer >= RELEASE_WAIT) {
+        claw.armTarget = ARM_REST;
+        setState('IDLE');
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  if (activeConstraints.length > 0) {
+    pullHeldToyIn(dt);
+  }
+
+  if (state !== 'GRABBING') {
+    const diff = claw.armTarget - claw.armAngle;
+    claw.armAngle += diff * Math.min(1, dt * 10);
+  }
+
+  SoundFX.setMotor(moving);
+}
+
+/* =========================================================
+   得分判定
+   ========================================================= */
+function checkScoring() {
+  const scored = [];
+  for (let i = 0; i < toys.length; i++) {
+    if (toys[i].body.position.y < -1.5) {
+      scored.push(toys[i]);
+    }
+  }
+  scored.forEach((t) => {
+    removeToy(t);
+    setScore(score + 1);
+    SoundFX.win();
+    showToast('🎉 中獎啦！+1', false);
+  });
+}
+
+/* =========================================================
+   霓虹動畫（燈條呼吸、招牌閃爍、LED 跑馬燈）
+   ========================================================= */
+let neonTime = 0;
+let signTimer = 0;
+let ledTimer = 0;
+let ledStep = 0;
+
+function updateNeon(dt) {
+  neonTime += dt;
+  edgeStripMats.forEach((s) => {
+    s.mat.emissiveIntensity = 1.3 + Math.sin(neonTime * 2.6 + s.phase) * 0.5;
+  });
+  magentaLight.intensity = 24 + Math.sin(neonTime * 1.7) * 5;
+  cyanLight.intensity = 24 + Math.cos(neonTime * 1.7) * 5;
+  hubGlowMat.emissiveIntensity = 1.6 + Math.sin(neonTime * 5) * 0.6;
+
+  signTimer += dt;
+  if (signTimer > 0.09) {
+    signTimer = 0;
+    const r = Math.random();
+    const flicker = r < 0.04 ? 0.25 : (r < 0.08 ? 0.65 : 1);
+    drawSign(flicker);
+  }
+
+  ledTimer += dt;
+  if (ledTimer > 0.12) {
+    ledTimer = 0;
+    ledStep = (ledStep + 1) % leds.length;
+    for (let i = 0; i < leds.length; i++) {
+      const d = (i - ledStep + leds.length) % leds.length;
+      leds[i].emissiveIntensity = d === 0 ? 4.0 : (d === 1 || d === leds.length - 1 ? 1.4 : (i % 3 === ledStep % 3 ? 0.9 : 0.15));
+    }
+  }
+}
+
+/* =========================================================
+   主迴圈
+   ========================================================= */
+const clock = new THREE.Clock();
+
+function syncClawBody() {
+  clawBody.velocity.set(clawWorldVel.x, clawWorldVel.y, clawWorldVel.z);
+  clawBody.position.set(clawWorldPos.x, clawWorldPos.y, clawWorldPos.z);
+  clawBody.previousPosition.set(clawWorldPos.x, clawWorldPos.y, clawWorldPos.z);
+  clawBody.interpolatedPosition.set(clawWorldPos.x, clawWorldPos.y, clawWorldPos.z);
+}
+
+function syncToys() {
+  for (let i = 0; i < toys.length; i++) {
+    const t = toys[i];
+    t.mesh.position.set(t.body.position.x, t.body.position.y, t.body.position.z);
+    t.mesh.quaternion.set(t.body.quaternion.x, t.body.quaternion.y, t.body.quaternion.z, t.body.quaternion.w);
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  updateStateMachine(dt);
+  updateSwing(dt);
+  syncClawBody();
+  world.step(1 / 60, dt, 3);
+  clawBody.position.set(clawWorldPos.x, clawWorldPos.y, clawWorldPos.z);
+  checkScoring();
+  syncToys();
+  updateClawVisual();
+  updateNeon(dt);
+
+  updateCamTween(dt);
+  controls.update();
+  composer.render();
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+});
+
+spawnToys();
+updateSwing(1 / 60);
+syncClawBody();
+updateClawVisual();
+setState('IDLE');
+setScore(0);
+const loadingEl = document.getElementById('loading');
+loadingEl.style.opacity = '0';
+setTimeout(() => loadingEl.remove(), 600);
+animate();
+</script>
+</body>
+</html>
