@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D Claw Machine Simulator</title>
 <script type="importmap">
 {
@@ -51,8 +51,41 @@
     max-height: calc(100vh - 32px);
     overflow-y: auto;
   }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  #panelToggle {
+    flex: none;
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    font-size: 14px;
+    line-height: 1;
+    background: rgba(0, 245, 255, 0.12);
+    -webkit-tap-highlight-color: transparent;
+  }
+  #panel.collapsed #panelBody { display: none; }
+  #panel.collapsed .stats { margin-bottom: 0; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    margin: 4px 0 12px;
+    cursor: pointer;
+  }
+  .toggle-row input {
+    width: 16px;
+    height: 16px;
+    accent-color: #00f5ff;
+    cursor: pointer;
+  }
   #panel h1 {
-    margin: 0 0 12px;
+    margin: 0;
     font-size: 17px;
     letter-spacing: 2px;
     background: linear-gradient(90deg, #ff007f, #ff6ec7, #00f5ff);
@@ -174,6 +207,118 @@
     100% { opacity: 0; transform: translate(-50%, -90%) scale(0.9); }
   }
 
+  /* ---------- 觸控虛擬控制器 ---------- */
+  html, body { overscroll-behavior: none; }
+  #touchUI { display: none; }
+  body.touch-on #touchUI { display: block; }
+  .touch-btn {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: inherit;
+    color: #e6feff;
+    cursor: pointer;
+    transition: transform 0.08s, background 0.12s, box-shadow 0.12s;
+  }
+  #dpad {
+    position: fixed;
+    left: calc(18px + env(safe-area-inset-left));
+    bottom: calc(22px + env(safe-area-inset-bottom));
+    width: 174px;
+    height: 174px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 4px;
+    z-index: 12;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #dpad .dpad-btn {
+    border-radius: 14px;
+    border: 1.5px solid rgba(0, 245, 255, 0.6);
+    background: rgba(20, 18, 36, 0.5);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 0 10px rgba(0, 245, 255, 0.35), inset 0 0 8px rgba(0, 245, 255, 0.12);
+    font-size: 24px;
+    font-weight: 700;
+    text-shadow: 0 0 8px #00f5ff;
+  }
+  #dpad .up { grid-column: 2; grid-row: 1; }
+  #dpad .left { grid-column: 1; grid-row: 2; }
+  #dpad .right { grid-column: 3; grid-row: 2; }
+  #dpad .down { grid-column: 2; grid-row: 3; }
+  #dpad .dpad-hub {
+    grid-column: 2;
+    grid-row: 2;
+    border-radius: 50%;
+    margin: 12px;
+    background: rgba(0, 245, 255, 0.08);
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    pointer-events: none;
+  }
+  #dpad .dpad-btn.pressed {
+    transform: scale(0.92);
+    background: rgba(0, 245, 255, 0.38);
+    box-shadow: 0 0 22px rgba(0, 245, 255, 0.85), inset 0 0 12px rgba(255, 255, 255, 0.3);
+  }
+  #grabBtn {
+    position: fixed;
+    right: calc(22px + env(safe-area-inset-right));
+    bottom: calc(30px + env(safe-area-inset-bottom));
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    border: 2px solid #ff007f;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 110, 199, 0.75), rgba(255, 0, 127, 0.45) 60%, rgba(120, 0, 60, 0.55));
+    box-shadow: 0 0 22px rgba(255, 0, 127, 0.7), inset 0 0 18px rgba(255, 255, 255, 0.18);
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px #ff007f;
+  }
+  #grabBtn small { font-size: 13px; letter-spacing: 1px; font-weight: 700; opacity: 0.9; }
+  #grabBtn.pressed {
+    transform: scale(0.92);
+    background: radial-gradient(circle at 35% 30%, rgba(255, 190, 230, 0.95), rgba(255, 0, 127, 0.8) 60%, rgba(160, 0, 80, 0.8));
+    box-shadow: 0 0 40px rgba(255, 0, 127, 1), inset 0 0 22px rgba(255, 255, 255, 0.4);
+  }
+  /* 觸控模式下，視角按鈕移到左上角，避免和方向鍵重疊 */
+  body.touch-on #views {
+    top: calc(12px + env(safe-area-inset-top));
+    bottom: auto;
+    left: calc(12px + env(safe-area-inset-left));
+  }
+
+  @media (max-width: 900px) {
+    #panel {
+      top: calc(10px + env(safe-area-inset-top));
+      right: calc(10px + env(safe-area-inset-right));
+      width: 228px;
+      padding: 12px 13px 10px;
+    }
+    #panel h1 { font-size: 14px; letter-spacing: 1px; }
+    .stat { padding: 6px 8px; }
+    .stat .value { font-size: 17px; }
+    #statusVal { font-size: 12px; }
+    #views { flex-direction: column; gap: 6px; padding: 6px; }
+    #views button { padding: 6px 10px; font-size: 12px; }
+    #toast { font-size: 30px; }
+    #toast.sad { font-size: 24px; }
+    #dpad { width: 150px; height: 150px; }
+    #grabBtn { width: 100px; height: 100px; font-size: 19px; }
+  }
+
   #loading {
     position: fixed;
     inset: 0;
@@ -195,7 +340,10 @@
 <div id="loading">LOADING…</div>
 
 <div id="panel" class="glass">
-  <h1>★ LUCKY CLAW ★</h1>
+  <div class="panel-head">
+    <h1>★ LUCKY CLAW ★</h1>
+    <button id="panelToggle" type="button" aria-expanded="true" title="收合 / 展開參數">▾</button>
+  </div>
   <div class="stats">
     <div class="stat">
       <div class="label">已夾到數量 Score</div>
@@ -206,6 +354,7 @@
       <div class="value" id="statusVal">待機中</div>
     </div>
   </div>
+  <div id="panelBody">
   <div class="ctrl">
     <div class="row"><span>爪子抓力半徑</span><span id="gripOut">0.95</span></div>
     <input type="range" id="gripSlider" min="0.6" max="1.4" step="0.05" value="0.95">
@@ -222,18 +371,33 @@
     <div class="row"><span>甩爪幅度 Swing Power</span><span id="swingOut">1.00</span></div>
     <input type="range" id="swingSlider" min="0" max="2" step="0.05" value="1">
   </div>
+  <label class="toggle-row"><input type="checkbox" id="touchToggle">顯示虛擬搖桿（Touch UI）</label>
   <button id="resetBtn" type="button">重新補滿娃娃（Reset）</button>
   <div class="hint">
     <kbd>W A S D</kbd> / <kbd>方向鍵</kbd> 移動天車（急停反拉可甩爪）<br>
     <kbd>Space</kbd> 下爪；上升 / 回程中再按 <kbd>Space</kbd> 提前甩出<br>
-    <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切換視角・滑鼠拖曳旋轉・滾輪縮放
+    <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> 切換視角（4 = 第一人稱，鎖定視角）・滑鼠拖曳旋轉・滾輪縮放<br>
+    觸控：左下方向鍵移動，右下 <kbd>GRAB</kbd> 下爪／提前甩出
   </div>
+  </div>
+</div>
+
+<div id="touchUI">
+  <div id="dpad">
+    <button type="button" class="touch-btn dpad-btn up" data-key="ArrowUp" aria-label="上">▲</button>
+    <button type="button" class="touch-btn dpad-btn left" data-key="ArrowLeft" aria-label="左">◀</button>
+    <div class="dpad-hub"></div>
+    <button type="button" class="touch-btn dpad-btn right" data-key="ArrowRight" aria-label="右">▶</button>
+    <button type="button" class="touch-btn dpad-btn down" data-key="ArrowDown" aria-label="下">▼</button>
+  </div>
+  <button type="button" id="grabBtn" class="touch-btn">GRAB<small>下爪</small></button>
 </div>
 
 <div id="views" class="glass">
   <button type="button" data-view="front" class="active">正面 (1)</button>
   <button type="button" data-view="side">側面 (2)</button>
   <button type="button" data-view="top">俯視 (3)</button>
+  <button type="button" data-view="fp">第一人稱 (4)</button>
 </div>
 
 <div id="toast"></div>
@@ -775,7 +939,11 @@ addNeonStrip(0, -3.32, 3.34, 6.6, 0.06, 0.04, NEON_PINK);
 
 /* --- 機台下方底座（曜石黑） --- */
 const cabinetH = 3.0;
-addVisualBox(0, -0.4 - cabinetH / 2, 3.2, 6.6, cabinetH, 0.2, obsidianMat);
+/* 前面板：左下角挖出取物口（X -3.0 ~ -1.0，Y -2.9 ~ -0.85） */
+addVisualBox(1.15, -0.4 - cabinetH / 2, 3.2, 4.3, cabinetH, 0.2, obsidianMat);
+addVisualBox(-2.15, -0.625, 3.2, 2.3, 0.45, 0.2, obsidianMat);
+addVisualBox(-2.15, -3.15, 3.2, 2.3, 0.5, 0.2, obsidianMat);
+addVisualBox(-3.15, -1.875, 3.2, 0.3, 2.05, 0.2, obsidianMat);
 addVisualBox(0, -0.4 - cabinetH / 2, -3.2, 6.6, cabinetH, 0.2, obsidianMat);
 addVisualBox(-3.2, -0.4 - cabinetH / 2, 0, 0.2, cabinetH, 6.6, obsidianMat);
 addVisualBox(3.2, -0.4 - cabinetH / 2, 0, 0.2, cabinetH, 6.6, obsidianMat);
@@ -787,27 +955,243 @@ consoleMesh.rotation.x = -0.25;
 const joyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 20), neonCyanMat);
 joyBase.position.set(0.6, -0.42, 3.6);
 scene.add(joyBase);
-const joyStick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 10), obsidianMat);
-joyStick.position.set(0.6, -0.25, 3.6);
-scene.add(joyStick);
-const joyBall = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), neonPinkMat);
-joyBall.position.set(0.6, -0.06, 3.6);
-scene.add(joyBall);
-const bigButton = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 24), neonPinkMat);
-bigButton.position.set(1.8, -0.43, 3.6);
+/* 實體搖桿：以底座為支點，隨方向輸入傾斜 */
+const joyPivot = new THREE.Group();
+joyPivot.position.set(0.6, -0.4, 3.6);
+scene.add(joyPivot);
+const joyStick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.4, 10), obsidianMat);
+joyStick.position.set(0, 0.2, 0);
+joyPivot.add(joyStick);
+const JOY_BALL_R = 0.17;
+const JOY_BALL_Y = 0.4;
+const joyBall = new THREE.Mesh(new THREE.SphereGeometry(JOY_BALL_R, 20, 14), neonPinkMat);
+joyBall.position.set(0, JOY_BALL_Y, 0);
+joyPivot.add(joyBall);
+/* 下爪大按鈕（獨立材質，按下時可單獨變亮） */
+const BIG_BUTTON_Y = -0.43;
+const bigButtonMat = neonPinkMat.clone();
+const bigButton = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 24), bigButtonMat);
+bigButton.position.set(1.8, BIG_BUTTON_Y, 3.6);
 scene.add(bigButton);
+const bigButtonRing = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 24), obsidianMat);
+bigButtonRing.position.set(1.8, -0.46, 3.6);
+scene.add(bigButtonRing);
 
-const doorMat = new THREE.MeshStandardMaterial({ color: 0x050308, emissive: NEON_PINK, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.5 });
-addVisualBox(-2.0, -1.7, 3.32, 1.6, 1.0, 0.05, doorMat);
-addNeonStrip(-2.0, -1.17, 3.35, 1.7, 0.05, 0.04, NEON_CYAN);
-addNeonStrip(-2.0, -2.23, 3.35, 1.7, 0.05, 0.04, NEON_CYAN);
+/* =========================================================
+   第一人稱 3D 雙手（幾何體組成）
+   ========================================================= */
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xf2c2a0, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.4 });
+const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x1d1838, roughness: 0.5, metalness: 0.25, envMapIntensity: 0.5 });
+const HAND_UP = new THREE.Vector3(0, 1, 0);
 
-/* 出物口井道（深色內壁） */
-const shaftMat = new THREE.MeshStandardMaterial({ color: 0x06040c, roughness: 0.9, side: THREE.DoubleSide });
-const shaftDepth = 2.8;
-const shaft = new THREE.Mesh(new THREE.BoxGeometry(2.0, shaftDepth, 2.0), shaftMat);
-shaft.position.set(-2.0, -shaftDepth / 2 - 0.01, 2.0);
-scene.add(shaft);
+function addSegment(parent, start, dir, len, radius, mat) {
+  const d = dir.clone().normalize();
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, len, 4, 10), mat);
+  m.quaternion.setFromUnitVectors(HAND_UP, d);
+  m.position.copy(start).addScaledVector(d, len / 2);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/* isLeft：左手拇指在 +X 側；fingerCurls / fingerLens 由食指排到小指 */
+function makeHand(isLeft, fingerCurls, fingerLens, armDir, cuffMat) {
+  const g = new THREE.Group();
+  const side = isLeft ? 1 : -1;
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.2), skinMat);
+  palm.castShadow = true;
+  g.add(palm);
+  const knuckles = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.15, 4, 10), skinMat);
+  knuckles.rotation.z = Math.PI / 2;
+  knuckles.position.set(0, 0, -0.095);
+  g.add(knuckles);
+  for (let i = 0; i < 4; i++) {
+    const fx = side * (0.072 - i * 0.048);
+    const b = fingerCurls[i];
+    const dir = new THREE.Vector3(0, -Math.sin(b), -Math.cos(b));
+    addSegment(g, new THREE.Vector3(fx, 0, -0.1), dir, fingerLens[i], 0.024, skinMat);
+  }
+  addSegment(g, new THREE.Vector3(side * 0.1, -0.01, 0.01), new THREE.Vector3(side * 0.45, -0.55, -0.8), 0.08, 0.027, skinMat);
+  const arm = armDir.clone().normalize();
+  const wrist = new THREE.Vector3(0, 0, 0.09);
+  addSegment(g, wrist, arm, 0.18, 0.055, skinMat);
+  addSegment(g, wrist.clone().addScaledVector(arm, 0.2), arm, 0.05, 0.072, cuffMat);
+  addSegment(g, wrist.clone().addScaledVector(arm, 0.3), arm, 2.8, 0.088, sleeveMat);
+  return g;
+}
+
+/* 左手：握住搖桿球頭，作為 joyPivot 的子物件，跟著搖桿一起傾斜 */
+/* 手臂朝向玩家肩膀（攝影機下後方），延伸出畫面下緣 */
+const leftHand = makeHand(true, [1.25, 1.3, 1.35, 1.4], [0.09, 0.1, 0.095, 0.08], new THREE.Vector3(-0.12, 0.15, 1), neonCyanMat);
+const HAND_SCALE = 2.2;
+leftHand.scale.setScalar(HAND_SCALE);
+leftHand.position.set(0, JOY_BALL_Y + JOY_BALL_R + 0.035 * HAND_SCALE - 0.02, 0.05);
+joyPivot.add(leftHand);
+
+/* 右手：懸停在下爪按鈕上方，食指朝下 */
+const rightHand = makeHand(false, [1.5, 2.3, 2.3, 2.25], [0.12, 0.07, 0.07, 0.06], new THREE.Vector3(0.2, 0.15, 1), neonPinkMat);
+rightHand.scale.setScalar(HAND_SCALE);
+const RIGHT_HAND_BASE = new THREE.Vector3(
+  1.8 + 0.072 * HAND_SCALE,
+  BIG_BUTTON_Y + 0.04 + 0.144 * HAND_SCALE,
+  3.6 + 0.108 * HAND_SCALE
+);
+const RIGHT_HAND_HOVER = 0.2;
+const BUTTON_TRAVEL = 0.03;
+rightHand.position.copy(RIGHT_HAND_BASE).add(new THREE.Vector3(0, RIGHT_HAND_HOVER, 0));
+scene.add(rightHand);
+
+function setHandsVisible(on) {
+  leftHand.visible = on;
+  rightHand.visible = on;
+}
+setHandsVisible(false);
+
+/* 按鈕下壓動畫（Space 與觸控 GRAB 共用） */
+let buttonPressTimer = 0;
+let buttonPressAmt = 0;
+function triggerButtonPress() {
+  buttonPressTimer = 0.22;
+}
+function updateButtonPress(dt) {
+  buttonPressTimer = Math.max(0, buttonPressTimer - dt);
+  const target = buttonPressTimer > 0 ? 1 : 0;
+  buttonPressAmt += (target - buttonPressAmt) * Math.min(1, dt * 24);
+  bigButton.position.y = BIG_BUTTON_Y - BUTTON_TRAVEL * buttonPressAmt;
+  bigButtonMat.emissiveIntensity = 1.5 + buttonPressAmt * 2.5;
+  rightHand.position.y = RIGHT_HAND_BASE.y + RIGHT_HAND_HOVER * (1 - buttonPressAmt) - BUTTON_TRAVEL * buttonPressAmt;
+}
+
+/* =========================================================
+   實體出物滑道（Physical Dispenser Chute）
+   ========================================================= */
+const chuteMat = new CANNON.Material('chute');
+world.addContactMaterial(new CANNON.ContactMaterial(toyMat, chuteMat, { friction: 0.1, restitution: 0.1 }));
+/* 已得分的娃娃改用低摩擦「滑行材質」：cannon-es 每個接觸點都各自產生摩擦，
+   娃娃彼此高摩擦會在滑道裡卡成一串，因此滑道中的娃娃彼此也要低摩擦 */
+const slideToyMat = new CANNON.Material('slideToy');
+world.addContactMaterial(new CANNON.ContactMaterial(slideToyMat, chuteMat, { friction: 0.05, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(slideToyMat, slideToyMat, { friction: 0.05, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(slideToyMat, toyMat, { friction: 0.1, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(slideToyMat, staticMat, { friction: 0.5, restitution: 0.1 }));
+
+const chuteWallMat = new THREE.MeshStandardMaterial({ color: 0x0d0a1c, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide });
+const rampVisualMat = new THREE.MeshStandardMaterial({
+  color: 0x3a1f6e,
+  metalness: 0.7,
+  roughness: 0.12,
+  emissive: 0x16002e,
+  emissiveIntensity: 1.0,
+  envMapIntensity: 0.8
+});
+
+/* 1. 斜向前的低摩擦滑道板：由 (z 0.8, y -1.1) 斜降到 (z 3.7, y -2.5) */
+const RAMP_Z0 = 0.8;
+const RAMP_Y0 = -1.1;
+const RAMP_Z1 = 3.7;
+const RAMP_Y1 = -2.5;
+const RAMP_THICK = 0.1;
+const RAMP_WIDTH = 2.0;
+const rampLen = Math.hypot(RAMP_Z1 - RAMP_Z0, RAMP_Y0 - RAMP_Y1);
+const rampAngle = Math.atan2(RAMP_Y0 - RAMP_Y1, RAMP_Z1 - RAMP_Z0);
+const rampQuat = new CANNON.Quaternion();
+rampQuat.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), rampAngle);
+const rampCenter = new CANNON.Vec3(
+  -2.0,
+  (RAMP_Y0 + RAMP_Y1) / 2 - (RAMP_THICK / 2) * Math.cos(rampAngle),
+  (RAMP_Z0 + RAMP_Z1) / 2 - (RAMP_THICK / 2) * Math.sin(rampAngle)
+);
+const rampBody = new CANNON.Body({ mass: 0, material: chuteMat });
+rampBody.addShape(new CANNON.Box(new CANNON.Vec3(RAMP_WIDTH / 2, RAMP_THICK / 2, rampLen / 2)));
+rampBody.position.copy(rampCenter);
+rampBody.quaternion.copy(rampQuat);
+world.addBody(rampBody);
+
+const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(RAMP_WIDTH, RAMP_THICK, rampLen), rampVisualMat);
+rampMesh.position.set(rampCenter.x, rampCenter.y, rampCenter.z);
+rampMesh.quaternion.set(rampQuat.x, rampQuat.y, rampQuat.z, rampQuat.w);
+rampMesh.receiveShadow = true;
+scene.add(rampMesh);
+const rampEdgeMat = new THREE.MeshStandardMaterial({ color: NEON_CYAN, emissive: NEON_CYAN, emissiveIntensity: 1.6 });
+[-1, 1].forEach((s) => {
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, rampLen), rampEdgeMat);
+  edge.position.set(s * (RAMP_WIDTH / 2 - 0.04), RAMP_THICK / 2 + 0.02, 0);
+  rampMesh.add(edge);
+});
+
+/* 2、3. 滑道左右側牆（低摩擦） */
+const chuteSideLeft = new CANNON.Body({ mass: 0, material: chuteMat });
+chuteSideLeft.addShape(new CANNON.Box(new CANNON.Vec3(0.05, 1.125, 1.525)));
+chuteSideLeft.position.set(-3.05, -1.575, 2.225);
+world.addBody(chuteSideLeft);
+const chuteSideRight = new CANNON.Body({ mass: 0, material: chuteMat });
+chuteSideRight.addShape(new CANNON.Box(new CANNON.Vec3(0.05, 1.125, 1.525)));
+chuteSideRight.position.set(-0.95, -1.575, 2.225);
+world.addBody(chuteSideRight);
+addVisualBox(-3.05, -1.575, 2.225, 0.1, 2.25, 3.05, chuteWallMat);
+addVisualBox(-0.95, -1.575, 2.225, 0.1, 2.25, 3.05, chuteWallMat);
+
+/* 滑道後方擋板，避免娃娃往後滾 */
+addStaticBox(-2.0, -0.925, 0.72, 2.0, 0.95, 0.06, chuteWallMat, false);
+
+/* 取物口霓虹邊框 */
+addNeonStrip(-2.0, -0.85, 3.32, 2.1, 0.05, 0.04, NEON_CYAN);
+addNeonStrip(-2.0, -2.9, 3.32, 2.1, 0.05, 0.04, NEON_CYAN);
+addNeonStrip(-3.03, -1.875, 3.32, 0.05, 2.05, 0.04, NEON_PINK);
+addNeonStrip(-0.97, -1.875, 3.32, 0.05, 2.05, 0.04, NEON_PINK);
+
+/* 斜面靜態板（物理 + 視覺），由 (za, ya) 斜降到 (zb, yb) */
+function addSlopedSlab(x, width, za, ya, zb, yb, cannonMat, visualMat) {
+  const len = Math.hypot(zb - za, ya - yb);
+  const angle = Math.atan2(ya - yb, zb - za);
+  const q = new CANNON.Quaternion();
+  q.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), angle);
+  const body = new CANNON.Body({ mass: 0, material: cannonMat });
+  body.addShape(new CANNON.Box(new CANNON.Vec3(width / 2, 0.05, len / 2)));
+  body.position.set(x, (ya + yb) / 2 - 0.05 * Math.cos(angle), (za + zb) / 2 - 0.05 * Math.sin(angle));
+  body.quaternion.copy(q);
+  world.addBody(body);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.1, len), visualMat);
+  mesh.position.set(body.position.x, body.position.y, body.position.z);
+  mesh.quaternion.set(q.x, q.y, q.z, q.w);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+/* 前下方透明承接槽：X -3.3 ~ -0.7，Z 3.3 ~ 5.9；底板微微前傾，讓娃娃滾到前牆、不堵住滑道出口 */
+const TRAY_Z0 = 3.3;
+const TRAY_Z1 = 5.9;
+const TRAY_ZC = (TRAY_Z0 + TRAY_Z1) / 2;
+const TRAY_DEPTH = TRAY_Z1 - TRAY_Z0;
+addSlopedSlab(-2.0, 2.6, TRAY_Z0, -2.6, TRAY_Z1, -3.1, chuteMat, rampVisualMat);
+const trayFront = new CANNON.Body({ mass: 0, material: chuteMat });
+trayFront.addShape(new CANNON.Box(new CANNON.Vec3(1.4, 0.9, 0.05)));
+trayFront.position.set(-2.0, -2.6, TRAY_Z1 + 0.05);
+world.addBody(trayFront);
+const trayLeft = new CANNON.Body({ mass: 0, material: chuteMat });
+trayLeft.addShape(new CANNON.Box(new CANNON.Vec3(0.05, 0.9, TRAY_DEPTH / 2)));
+trayLeft.position.set(-3.35, -2.6, TRAY_ZC);
+world.addBody(trayLeft);
+const trayRight = new CANNON.Body({ mass: 0, material: chuteMat });
+trayRight.addShape(new CANNON.Box(new CANNON.Vec3(0.05, 0.9, TRAY_DEPTH / 2)));
+trayRight.position.set(-0.65, -2.6, TRAY_ZC);
+world.addBody(trayRight);
+addVisualBox(-2.0, -2.6, TRAY_Z1 + 0.05, 2.8, 1.8, 0.1, acrylicMat);
+addVisualBox(-3.35, -2.6, TRAY_ZC, 0.1, 1.8, TRAY_DEPTH, acrylicMat);
+addVisualBox(-0.65, -2.6, TRAY_ZC, 0.1, 1.8, TRAY_DEPTH, acrylicMat);
+addVisualBox(-2.0, -3.3, TRAY_ZC, 2.6, 0.4, TRAY_DEPTH, obsidianMat);
+addNeonStrip(-2.0, -1.7, TRAY_Z1 + 0.1, 2.8, 0.04, 0.04, NEON_CYAN);
+addNeonStrip(-3.35, -1.7, TRAY_ZC, 0.04, 0.04, TRAY_DEPTH, NEON_CYAN);
+addNeonStrip(-0.65, -1.7, TRAY_ZC, 0.04, 0.04, TRAY_DEPTH, NEON_CYAN);
+addNeonStrip(-2.0, -3.1, TRAY_Z1 + 0.1, 2.8, 0.04, 0.04, NEON_PINK);
+const trayLight = new THREE.PointLight(NEON_PINK, 6, 4, 2);
+trayLight.position.set(-2.0, -1.9, 4.6);
+scene.add(trayLight);
+chuteLight.position.set(-2.0, -1.0, 2.0);
+
+/* 展示地面的物理地板（避免溢出承接槽的娃娃無限下墜） */
+addStaticBox(0, -3.6, 0, 40, 0.2, 40, null, false);
 
 /* 出物口：青色發光邊框 + 黑黃警示條 */
 addVisualBox(-2.0, 0.02, 2.96, 2.0, 0.04, 0.06, neonCyanMat);
@@ -1266,7 +1650,7 @@ function spawnToys() {
     world.addBody(body);
     mesh.position.set(p.x, p.y, p.z);
     mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
-    toys.push({ mesh, body });
+    toys.push({ mesh, body, scored: false });
   });
 }
 
@@ -1405,10 +1789,13 @@ function showToast(text, sad) {
 /* =========================================================
    視角切換
    ========================================================= */
+const DEFAULT_FOV = 48;
 const VIEWS = {
   front: { pos: new THREE.Vector3(0, 8, 15), target: new THREE.Vector3(0, 3.6, 0) },
   side: { pos: new THREE.Vector3(15, 7.5, 0.5), target: new THREE.Vector3(0, 3.2, 0) },
-  top: { pos: new THREE.Vector3(0, 17, 0.6), target: new THREE.Vector3(0, 1, 0) }
+  top: { pos: new THREE.Vector3(0, 17, 0.6), target: new THREE.Vector3(0, 1, 0) },
+  /* 第一人稱：玩家站在機台前，雙手放在控制台上 */
+  fp: { pos: new THREE.Vector3(0.7, 1.5, 7.6), target: new THREE.Vector3(0.0, 2.0, 0) }
 };
 const camTween = {
   active: false,
@@ -1416,18 +1803,33 @@ const camTween = {
   fromPos: new THREE.Vector3(),
   toPos: new THREE.Vector3(),
   fromTarget: new THREE.Vector3(),
-  toTarget: new THREE.Vector3()
+  toTarget: new THREE.Vector3(),
+  fromFov: DEFAULT_FOV,
+  toFov: DEFAULT_FOV
 };
+let fpMode = false;
+
+/* 第一人稱視野：直式螢幕自動加大垂直 FOV，確保機台左右都看得到 */
+function getFpFov() {
+  const hHalf = THREE.MathUtils.degToRad(34);
+  const v = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hHalf) / camera.aspect));
+  return THREE.MathUtils.clamp(v, 76, 104);
+}
 
 function setView(name) {
   const v = VIEWS[name];
   if (!v) return;
+  fpMode = name === 'fp';
+  controls.enabled = !fpMode;
+  setHandsVisible(fpMode);
   camTween.active = true;
   camTween.t = 0;
   camTween.fromPos.copy(camera.position);
   camTween.toPos.copy(v.pos);
   camTween.fromTarget.copy(controls.target);
   camTween.toTarget.copy(v.target);
+  camTween.fromFov = camera.fov;
+  camTween.toFov = fpMode ? getFpFov() : DEFAULT_FOV;
   viewButtons.forEach((b) => b.classList.toggle('active', b.dataset.view === name));
 }
 
@@ -1444,6 +1846,8 @@ function updateCamTween(dt) {
   const k = camTween.t * camTween.t * (3 - 2 * camTween.t);
   camera.position.lerpVectors(camTween.fromPos, camTween.toPos, k);
   controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, k);
+  camera.fov = camTween.fromFov + (camTween.toFov - camTween.fromFov) * k;
+  camera.updateProjectionMatrix();
   if (camTween.t >= 1) camTween.active = false;
 }
 
@@ -1462,12 +1866,113 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' || e.code === 'Numpad1') setView('front');
   if (e.code === 'Digit2' || e.code === 'Numpad2') setView('side');
   if (e.code === 'Digit3' || e.code === 'Numpad3') setView('top');
+  if (e.code === 'Digit4' || e.code === 'Numpad4') setView('fp');
 });
 window.addEventListener('keyup', (e) => {
   if (PREVENT_KEYS.includes(e.code)) e.preventDefault();
   keys.delete(e.code);
 });
-window.addEventListener('blur', () => keys.clear());
+function clearAllInput() {
+  keys.clear();
+  document.querySelectorAll('.touch-btn.pressed').forEach((b) => b.classList.remove('pressed'));
+}
+window.addEventListener('blur', clearAllInput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearAllInput();
+});
+
+/* =========================================================
+   觸控虛擬控制器（直接共用 keys 按鍵狀態）
+   ========================================================= */
+const touchToggle = document.getElementById('touchToggle');
+const dpadButtons = Array.from(document.querySelectorAll('#dpad .dpad-btn'));
+const grabBtn = document.getElementById('grabBtn');
+
+function bindHoldButton(btn, code) {
+  const press = (e) => {
+    if (e.cancelable) e.preventDefault();
+    SoundFX.init();
+    keys.add(code);
+    btn.classList.add('pressed');
+  };
+  const release = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+    keys.delete(code);
+    btn.classList.remove('pressed');
+  };
+  btn.addEventListener('touchstart', press, { passive: false });
+  btn.addEventListener('touchend', release, { passive: false });
+  btn.addEventListener('touchcancel', release, { passive: false });
+  btn.addEventListener('mousedown', press);
+  btn.addEventListener('mouseup', release);
+  btn.addEventListener('mouseleave', () => {
+    if (btn.classList.contains('pressed')) release(null);
+  });
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+dpadButtons.forEach((btn) => bindHoldButton(btn, btn.dataset.key));
+
+function grabPress(e) {
+  if (e.cancelable) e.preventDefault();
+  SoundFX.init();
+  grabBtn.classList.add('pressed');
+  onSpace();
+}
+function grabRelease(e) {
+  if (e && e.cancelable) e.preventDefault();
+  grabBtn.classList.remove('pressed');
+}
+grabBtn.addEventListener('touchstart', grabPress, { passive: false });
+grabBtn.addEventListener('touchend', grabRelease, { passive: false });
+grabBtn.addEventListener('touchcancel', grabRelease, { passive: false });
+grabBtn.addEventListener('mousedown', grabPress);
+grabBtn.addEventListener('mouseup', grabRelease);
+grabBtn.addEventListener('mouseleave', () => grabRelease(null));
+grabBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/* iOS / LINE 內建瀏覽器：在 touchend 再解鎖一次音訊 */
+window.addEventListener('touchend', unlockAudio, { passive: true });
+
+let touchUiManual = false;
+function setTouchUI(on) {
+  document.body.classList.toggle('touch-on', on);
+  touchToggle.checked = on;
+  if (!on) {
+    dpadButtons.forEach((b) => {
+      keys.delete(b.dataset.key);
+      b.classList.remove('pressed');
+    });
+    grabBtn.classList.remove('pressed');
+  }
+}
+const touchMedia = window.matchMedia('(max-width: 900px), (pointer: coarse)');
+setTouchUI(touchMedia.matches);
+touchMedia.addEventListener('change', (e) => {
+  if (!touchUiManual) setTouchUI(e.matches);
+});
+touchToggle.addEventListener('change', () => {
+  touchUiManual = true;
+  setTouchUI(touchToggle.checked);
+  touchToggle.blur();
+});
+
+/* 控制面板收合（手機直式畫面預設收合） */
+const panelEl = document.getElementById('panel');
+const panelToggle = document.getElementById('panelToggle');
+function setPanelCollapsed(collapsed) {
+  panelEl.classList.toggle('collapsed', collapsed);
+  panelToggle.textContent = collapsed ? '▸' : '▾';
+  panelToggle.setAttribute('aria-expanded', String(!collapsed));
+}
+panelToggle.addEventListener('click', () => {
+  setPanelCollapsed(!panelEl.classList.contains('collapsed'));
+  panelToggle.blur();
+});
+/* 手機直式，或高度很矮的橫式小螢幕，都預設收合，避免遮住機台與 GRAB 按鈕 */
+const portraitMedia = window.matchMedia('(max-width: 900px) and (orientation: portrait), (max-height: 560px)');
+setPanelCollapsed(portraitMedia.matches);
+portraitMedia.addEventListener('change', (e) => setPanelCollapsed(e.matches));
 
 /* =========================================================
    狀態機
@@ -1483,6 +1988,7 @@ function setState(s) {
 }
 
 function onSpace() {
+  triggerButtonPress();
   if (state === 'IDLE') {
     SoundFX.init();
     SoundFX.drop();
@@ -1502,6 +2008,7 @@ function nearestToy(pos) {
   let best = Infinity;
   let bestToy = null;
   for (let i = 0; i < toys.length; i++) {
+    if (toys[i].scored) continue;
     const p = toys[i].body.position;
     const dx = p.x - pos.x;
     const dy = p.y - pos.y;
@@ -1519,13 +2026,28 @@ const camDir = new THREE.Vector3();
 const camRight = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-function getInputVector() {
+/* 鍵盤與觸控共用的原始方向輸入（ix：左右，iz：前後） */
+function getRawInput() {
   let ix = 0;
   let iz = 0;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
+  return { ix, iz };
+}
+
+/* 實體搖桿傾斜動畫 */
+const JOY_TILT = 0.42;
+function updateJoystick(dt) {
+  const raw = state === 'IDLE' ? getRawInput() : { ix: 0, iz: 0 };
+  const k = Math.min(1, dt * 14);
+  joyPivot.rotation.z += (-raw.ix * JOY_TILT - joyPivot.rotation.z) * k;
+  joyPivot.rotation.x += (-raw.iz * JOY_TILT - joyPivot.rotation.x) * k;
+}
+
+function getInputVector() {
+  const { ix, iz } = getRawInput();
   if (ix === 0 && iz === 0) return null;
   camera.getWorldDirection(camDir);
   camDir.y = 0;
@@ -1657,18 +2179,23 @@ function updateStateMachine(dt) {
    得分判定
    ========================================================= */
 function checkScoring() {
-  const scored = [];
+  const lost = [];
   for (let i = 0; i < toys.length; i++) {
-    if (toys[i].body.position.y < -1.5) {
-      scored.push(toys[i]);
+    const t = toys[i];
+    /* 掉進洞口：只標記得分，不刪除，讓娃娃順著滑道滾到取物口 */
+    if (!t.scored && t.body.position.y < -0.8) {
+      t.scored = true;
+      t.body.material = slideToyMat;
+      setScore(score + 1);
+      SoundFX.win();
+      showToast('🎉 中獎啦！+1', false);
+    }
+    /* 安全網：意外掉出世界的娃娃才移除 */
+    if (t.body.position.y < -12) {
+      lost.push(t);
     }
   }
-  scored.forEach((t) => {
-    removeToy(t);
-    setScore(score + 1);
-    SoundFX.win();
-    showToast('🎉 中獎啦！+1', false);
-  });
+  lost.forEach((t) => removeToy(t));
 }
 
 /* =========================================================
@@ -1740,6 +2267,8 @@ function animate() {
   syncToys();
   updateClawVisual();
   updateNeon(dt);
+  updateJoystick(dt);
+  updateButtonPress(dt);
 
   updateCamTween(dt);
   controls.update();
@@ -1748,6 +2277,13 @@ function animate() {
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
+  if (fpMode) {
+    if (camTween.active) {
+      camTween.toFov = getFpFov();
+    } else {
+      camera.fov = getFpFov();
+    }
+  }
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
